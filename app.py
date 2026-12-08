@@ -154,7 +154,7 @@ def run_download(job_id, url, format_choice, format_id):
         "--progress-template",
         "download:RECLIP_PROG %(progress._percent_str)s|%(progress.speed)s|%(progress.eta)s|%(progress.status)s|%(info.format_id)s",
     ]
-    cmd.append(url)
+    cmd += ["--", url]  # "--" so a URL starting with "-" is never read as an option
 
     try:
         proc = subprocess.Popen(
@@ -264,7 +264,7 @@ def get_info():
     if not url:
         return jsonify({"error": "No URL provided"}), 400
 
-    cmd = ["yt-dlp", "--no-playlist", "-j", url]
+    cmd = ["yt-dlp", "--no-playlist", "-j", "--", url]
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
         if result.returncode != 0:
@@ -310,7 +310,7 @@ def get_playlist_info():
     if not url:
         return jsonify({"error": "No URL provided"}), 400
 
-    cmd = ["yt-dlp", "--flat-playlist", "-J", url]
+    cmd = ["yt-dlp", "--flat-playlist", "-J", "--", url]
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
         if result.returncode != 0:
