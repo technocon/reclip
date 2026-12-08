@@ -15,6 +15,7 @@ https://github.com/user-attachments/assets/419d3e50-c933-444b-8cab-a9724986ba05
 - MP4 video or MP3 audio extraction
 - Quality/resolution picker
 - Bulk downloads — paste multiple URLs at once
+- Live progress bar with speed and time remaining
 - Automatic URL deduplication
 - Clean, responsive UI — no frameworks, no build step
 - Single Python file backend (~150 lines)
@@ -43,6 +44,17 @@ docker build -t reclip . && docker run -p 8899:8899 reclip
 3. Click **Fetch** to load video info and thumbnails
 4. Select quality/resolution if available
 5. Click **Download** on individual videos, or **Download All**
+
+## Configuration
+
+Set these environment variables to change the defaults:
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `PORT` | `8899` | Port to listen on |
+| `HOST` | `127.0.0.1` | Address to bind (`0.0.0.0` to allow other machines) |
+| `STALL_TIMEOUT` | `600` | Seconds without progress before a download is cancelled |
+| `FILE_TTL` | `3600` | Seconds before downloaded files and failed leftovers are deleted from `downloads/` |
 
 ## Supported Sites
 

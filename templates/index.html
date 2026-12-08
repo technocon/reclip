@@ -270,6 +270,41 @@
     .card-status.done { color: var(--success); }
     .card-status.error { color: var(--error); }
 
+    .card-progress {
+      flex: 1 1 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .progress-track {
+      height: 6px;
+      border-radius: 3px;
+      background: var(--card-border);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0;
+      border-radius: 3px;
+      background: var(--accent);
+      transition: width 0.4s ease;
+    }
+    .progress-fill.indeterminate {
+      width: 35% !important;
+      animation: progress-slide 1.2s ease-in-out infinite;
+    }
+    @keyframes progress-slide {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(300%); }
+    }
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.65rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
     .q-chip {
       padding: 4px 10px;
       border: 1.5px solid var(--card-border);
@@ -584,7 +619,7 @@
       if (c.status === 'ready') {
         actionHtml = `<button class="card-dl-btn" onclick="dlCard(${idx})">Download</button>${qualityChips}`;
       } else if (c.status === 'downloading') {
-        actionHtml = `<span class="card-status downloading"><span class="spin"></span> Downloading...</span>`;
+        actionHtml = progressHtml(c);
       } else if (c.status === 'done') {
         actionHtml = `<button class="card-dl-btn done" onclick="saveCard(${idx})">Save</button>
           <span class="card-status done">${esc(c.filename || '')}</span>`;
@@ -601,6 +636,35 @@
           <div class="card-actions">${actionHtml}</div>
         </div>
       `;
+    }
+
+    function fmtBytes(n) {
+      if (!n) return '';
+      const units = ['B', 'KB', 'MB', 'GB'];
+      let i = 0;
+      while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+      return `${n.toFixed(n >= 10 || i === 0 ? 0 : 1)} ${units[i]}/s`;
+    }
+
+    function progressHtml(c) {
+      const p = c.progress;
+      const processing = c.phase === 'processing';
+      const known = typeof p === 'number' && !processing;
+      let label;
+      if (processing) label = currentFormat === 'audio' ? 'Converting to MP3...' : 'Merging video and audio...';
+      else if (!known) label = 'Starting...';
+      else {
+        label = `${p.toFixed(0)}%`;
+        if (c.streams > 1) label += ` · ${c.stream === 1 ? 'video' : 'audio'} (${c.stream}/${c.streams})`;
+      }
+      const right = known
+        ? [fmtBytes(c.speed), c.eta ? fmtDur(Math.round(c.eta)) + ' left' : ''].filter(Boolean).join(' · ')
+        : '';
+      return `
+        <div class="card-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"${known ? ` aria-valuenow="${p.toFixed(0)}"` : ''}>
+          <div class="progress-track"><div class="progress-fill${known ? '' : ' indeterminate'}" style="width:${known ? p : 0}%"></div></div>
+          <div class="progress-meta"><span>${label}</span><span>${right}</span></div>
+        </div>`;
     }
 
     function renderDownloadAll() {
@@ -623,6 +687,7 @@
       const c = cardData[idx];
       c.status = 'downloading';
       c.error = null;
+      Object.assign(c, { progress: null, phase: null, speed: null, eta: null, stream: null, streams: null });
       renderCard(idx);
 
       try {
@@ -658,7 +723,26 @@
         try {
           const res = await fetch(`/api/status/${c.jobId}`);
           const data = await res.json();
-          if (data.status === 'done') {
+          if (data.status === 'downloading') {
+            Object.assign(c, {
+              progress: data.progress, phase: data.phase, speed: data.speed,
+              eta: data.eta, stream: data.stream, streams: data.streams,
+            });
+            // Swap the bar in place so the width animates instead of jumping.
+            const card = document.getElementById(`card-${idx}`);
+            const oldFill = card && card.querySelector('.progress-fill');
+            const prevWidth = oldFill ? oldFill.style.width : null;
+            renderCard(idx);
+            const newFill = card && card.querySelector('.progress-fill:not(.indeterminate)');
+            if (newFill && prevWidth) {
+              const target = newFill.style.width;
+              newFill.style.transition = 'none';
+              newFill.style.width = prevWidth;
+              newFill.offsetWidth; // force reflow
+              newFill.style.transition = '';
+              newFill.style.width = target;
+            }
+          } else if (data.status === 'done') {
             clearInterval(iv);
             c.status = 'done';
             c.filename = data.filename;
